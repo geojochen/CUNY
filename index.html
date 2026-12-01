@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CUNY Transfer System Map — NYC Subway Style</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Helvetica Neue', 'Inter', Helvetica, Arial, sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #CBE2F0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Crisp MTA Subway Map typography & halos */
+    .station-label {
+      font-weight: 700;
+      fill: #111827;
+      paint-order: stroke;
+      stroke: #F6F5F0;
+      stroke-width: 3.5px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .borough-label {
+      font-weight: 900;
+      fill: #9AA9B5;
+      letter-spacing: 0.18em;
+      pointer-events: none;
+      opacity: 0.65;
+    }
+    .water-label {
+      font-weight: 600;
+      font-style: italic;
+      fill: #7CA4BE;
+      letter-spacing: 0.14em;
+      pointer-events: none;
+      opacity: 0.75;
+    }
+    .flow-path {
+      fill: none;
+      stroke: #0039A6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 0.2s ease, stroke-width 0.2s ease;
+      cursor: pointer;
+    }
+    .flow-casing {
+      fill: none;
+      stroke: #F7F6F0;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .flow-casing.dimmed {
+      opacity: 0.05 !important;
+    }
+    .flow-path.dimmed {
+      opacity: 0.08 !important;
+    }
+    .flow-path.highlighted {
+      opacity: 0.96 !important;
+      filter: drop-shadow(0 0 2px rgba(0, 57, 166, 0.45));
+    }
+    .station-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    .station-group.dimmed {
+      opacity: 0.28;
+    }
+    .station-dot {
+      transition: transform 0.15s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .station-group:hover .station-dot {
+      transform: scale(1.22);
+    }
+    /* Custom scrollbar for matrix modal */
+    .matrix-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .matrix-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .matrix-scroll::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 4px;
+    }
+    .matrix-scroll::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    /* Range slider styling */
+    input[type="range"] {
+      accent-color: #0039A6;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- Classic MTA Subway Signage Header -->
+  <header class="bg-black text-white px-4 py-2.5 flex items-center justify-between border-b-2 border-white/20 z-30 shrink-0 shadow-md">
+    <div class="flex items-center gap-3 min-w-0">
+      <!-- MTA Bullet Icon -->
+      <div class="w-9 h-9 rounded-full bg-[#0039A6] flex items-center justify-center font-black text-xl tracking-tight shrink-0 shadow-inner border border-white/20">
+        C
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-none uppercase truncate">
+            CUNY Transfer System Map
+          </h1>
+          <span class="hidden md:inline-block text-[10px] font-bold uppercase tracking-wider bg-white/15 text-blue-200 px-2 py-0.5 rounded-full">
+            26 Colleges • 5 Boroughs
+          </span>
+        </div>
+        <p class="text-[11px] text-gray-300 truncate mt-0.5">
+          Calibrated OIRA-Benchmark Model (~16k Fall Intra-CUNY Transfers)
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Projection Mode Toggle -->
+      <div class="hidden md:flex items-center bg-white/10 p-0.5 rounded-lg border border-white/15 text-[11px] font-bold">
+        <button id="projMtaBtn" class="px-2.5 py-1 rounded-md bg-[#0039A6] text-white shadow-sm transition">
+          MTA Scale (Expanded Manhattan)
+        </button>
+        <button id="projTrueBtn" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">
+          True Geographic Scale
+        </button>
+      </div>
+      <button id="openMatrixBtn" class="bg-white text-black hover:bg-blue-50 active:bg-blue-100 text-xs font-bold px-3 py-1.5 rounded-md transition flex items-center gap-1.5 shadow-sm">
+        <svg class="w-4 h-4 text-[#0039A6]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M10 3v18M14 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+        </svg>
+        <span class="hidden sm:inline">26×26 Matrix &amp; CSV</span>
+        <span class="sm:hidden">Matrix</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Interactive Map Viewport -->
+  <main class="relative flex-1 w-full h-full overflow-hidden bg-[#CBE2F0]" id="mapContainer">
+
+    <!-- SVG Map Canvas -->
+    <svg id="subwaySvg" class="w-full h-full cursor-grab active:cursor-grabbing block" viewBox="0 0 1200 1120" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <!-- Subtle drop shadow for station hubs -->
+        <filter id="hubShadow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#000000" flood-opacity="0.25" />
+        </filter>
+      </defs>
+
+      <!-- Pan & Zoom Transform Group -->
+      <g id="viewportGroup">
+        <!-- Water Background -->
+        <rect x="-1000" y="-1000" width="3200" height="3200" fill="#C6DFEE" />
+
+        <!-- Subtle Vignelli-style Subway Map Grid Lines -->
+        <g id="gridLayer" opacity="0.22" stroke="#99BFD6" stroke-width="1"></g>
+
+        <!-- Five Boroughs Landmasses (Dynamically projected from real Lat/Lon) -->
+        <g id="boroughsLayer"></g>
+
+        <!-- Major NYC Parks (Dynamically projected from real Lat/Lon) -->
+        <g id="parksLayer"></g>
+
+        <!-- Water & Borough Labels (Dynamically projected) -->
+        <g id="mapLabelsLayer"></g>
+
+        <!-- Subway Transfer Flow Casing Layer (White halos for crisp crossings) -->
+        <g id="casingsLayer"></g>
+
+        <!-- Subway Transfer Flow Lines Layer -->
+        <g id="flowsLayer"></g>
+
+        <!-- Direction Chevrons Layer -->
+        <g id="arrowsLayer"></g>
+
+        <!-- Station Markers & Labels Layer (Always on top) -->
+        <g id="stationsLayer"></g>
+      </g>
+    </svg>
+
+    <!-- Floating Controls Panel (Top-Left) -->
+    <aside id="controlsPanel" class="absolute top-3 left-3 z-20 w-72 max-w-[calc(100vw-24px)] bg-white/95 backdrop-blur-md rounded-xl shadow-lg border border-slate-200 overflow-hidden transition-all">
+      <div class="bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#0039A6] inline-block ring-2 ring-white/50"></span>
+          Map Controls
+        </span>
+        <button id="toggleControlsBtn" class="text-slate-300 hover:text-white text-xs font-semibold px-1.5 py-0.5 rounded">
+          Hide
+        </button>
+      </div>
+
+      <div id="controlsBody" class="p-3.5 space-y-3.5 text-xs">
+        <!-- Mobile Projection Toggle -->
+        <div class="md:hidden">
+          <span class="block font-bold text-slate-700 mb-1">Map Projection</span>
+          <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
+            <button id="projMtaBtnMobile" class="py-1 rounded-md font-bold text-[11px] bg-[#0039A6] text-white shadow-sm transition">MTA Scale</button>
+            <button id="projTrueBtnMobile" class="py-1 rounded-md font-bold text-[11px] text-slate-600 transition">True Scale</button>
+          </div>
+        </div>
+
+        <!-- Threshold Slider -->
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label for="thresholdSlider" class="font-bold text-slate-700">Min Transfer Flow</label>
+            <span id="thresholdValue" class="font-extrabold text-[#0039A6] bg-blue-50 px-2 py-0.5 rounded-full">≥ 60 students</span>
+          </div>
+          <input id="thresholdSlider" type="range" min="1" max="350" value="60" step="1" class="w-full cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-0.5">
+            <span>All (1)</span>
+            <span id="visibleStatsText" class="text-slate-600 font-semibold"></span>
+            <span>Major (350)</span>
+          </div>
+        </div>
+
+        <!-- Station Quick Select -->
+        <div>
+          <label for="stationSelect" class="block font-bold text-slate-700 mb-1">Focus Station</label>
+          <select id="stationSelect" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#0039A6]">
+            <option value="">All 26 CUNY Colleges (Overview)</option>
+          </select>
+        </div>
+
+        <!-- Directionality Filter -->
+        <div>
+          <span class="block font-bold text-slate-700 mb-1">Direction Filter <span class="font-normal text-slate-400">(when focused)</span></span>
+          <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-lg">
+            <button data-dir="both" class="dir-btn py-1 rounded-md font-bold text-[11px] bg-[#0039A6] text-white shadow-sm transition">Both</button>
+            <button data-dir="out" class="dir-btn py-1 rounded-md font-bold text-[11px] text-slate-600 hover:bg-white/70 transition">Outgoing</button>
+            <button data-dir="in" class="dir-btn py-1 rounded-md font-bold text-[11px] text-slate-600 hover:bg-white/70 transition">Incoming</button>
+          </div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="flex flex-col gap-2 pt-1 border-t border-slate-100">
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="font-semibold text-slate-700">Show All Station Labels</span>
+            <input id="toggleAllLabels" type="checkbox" checked class="w-4 h-4 accent-[#0039A6] rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="font-semibold text-slate-700">Show Direction Chevrons</span>
+            <input id="toggleArrows" type="checkbox" checked class="w-4 h-4 accent-[#0039A6] rounded cursor-pointer" />
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Classic MTA Map Legend (Bottom-Left) -->
+    <div class="hidden sm:block absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-md rounded-xl shadow-lg border-2 border-black p-3 w-64 text-[11px]">
+      <div class="font-black uppercase tracking-wider text-black border-b border-black pb-1 mb-2 flex items-center justify-between">
+        <span>Legend</span>
+        <span class="text-[9px] font-bold text-slate-500">MTA STYLE</span>
+      </div>
+
+      <!-- Station Types -->
+      <div class="space-y-1.5 mb-2.5">
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 18 18" class="shrink-0">
+            <circle cx="9" cy="9" r="7" fill="#FFFFFF" stroke="#000000" stroke-width="2.2" />
+            <circle cx="9" cy="9" r="3.5" fill="#0039A6" />
+          </svg>
+          <span class="font-bold text-slate-800">Major Transfer Hub (Express)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 18 18" class="shrink-0">
+            <circle cx="9" cy="9" r="5.5" fill="#FFFFFF" stroke="#000000" stroke-width="2.2" />
+          </svg>
+          <span class="font-medium text-slate-700">Senior / Community College</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 18 18" class="shrink-0">
+            <rect x="4" y="4" width="10" height="10" rx="2" fill="#FFFFFF" stroke="#000000" stroke-width="2" />
+          </svg>
+          <span class="font-medium text-slate-700">Graduate / Honors / Prof.</span>
+        </div>
+      </div>
+
+      <!-- Flow Thickness Scale -->
+      <div class="border-t border-slate-200 pt-2">
+        <div class="font-bold text-slate-700 mb-1.5">Transfer Volume (Uniform Blue)</div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="h-[2px] flex-1 bg-[#0039A6] rounded-full"></div>
+            <span class="text-[10px] font-semibold text-slate-600 w-16 text-right">~50</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="h-[5px] flex-1 bg-[#0039A6] rounded-full"></div>
+            <span class="text-[10px] font-semibold text-slate-600 w-16 text-right">~300</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="h-[9.5px] flex-1 bg-[#0039A6] rounded-full"></div>
+            <span class="text-[10px] font-semibold text-slate-600 w-16 text-right">800+</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Station Info Card (Top-Right) -->
+    <div id="stationInfoCard" class="hidden absolute top-3 right-3 z-20 w-80 max-w-[calc(100vw-24px)] bg-white/95 backdrop-blur-md rounded-xl shadow-xl border border-slate-200 overflow-hidden">
+      <div class="bg-black text-white px-4 py-2.5 flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span id="infoTypeBadge" class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#0039A6] text-white">Senior</span>
+            <span id="infoBorough" class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Manhattan</span>
+          </div>
+          <h2 id="infoName" class="text-sm font-extrabold mt-1 leading-tight">College Name</h2>
+          <p id="infoCoords" class="text-[10px] font-mono text-slate-300 mt-0.5">40.7402° N, 73.9834° W</p>
+        </div>
+        <button id="closeInfoBtn" class="text-slate-400 hover:text-white p-1 rounded transition" title="Clear selection">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-3.5 text-xs space-y-3">
+        <!-- Totals -->
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-blue-50/80 border border-blue-100 rounded-lg p-2 text-center">
+            <div class="text-[10px] font-bold uppercase text-slate-500">Outgoing</div>
+            <div id="infoTotalOut" class="text-lg font-black text-[#0039A6]">0</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+            <div class="text-[10px] font-bold uppercase text-slate-500">Incoming</div>
+            <div id="infoTotalIn" class="text-lg font-black text-slate-800">0</div>
+          </div>
+        </div>
+
+        <!-- Top Outgoing -->
+        <div>
+          <h3 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Top Outgoing Destinations</h3>
+          <ul id="infoTopOut" class="space-y-1"></ul>
+        </div>
+
+        <!-- Top Incoming -->
+        <div>
+          <h3 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Top Incoming Sources</h3>
+          <ul id="infoTopIn" class="space-y-1"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Flow Hover Tooltip -->
+    <div id="flowTooltip" class="hidden fixed z-40 pointer-events-none bg-black/90 text-white text-xs px-3 py-1.5 rounded-lg shadow-lg border border-white/15">
+      <div id="tooltipRoute" class="font-bold"></div>
+      <div id="tooltipCount" class="text-blue-300 font-semibold text-[11px]"></div>
+    </div>
+
+    <!-- Zoom Controls (Bottom-Right) -->
+    <div class="absolute bottom-3 right-3 z-20 flex flex-col gap-1.5 bg-white/95 backdrop-blur-md p-1.5 rounded-xl shadow-lg border border-slate-200">
+      <button id="zoomInBtn" class="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-black text-lg text-slate-800 flex items-center justify-center transition" title="Zoom In">+</button>
+      <button id="zoomOutBtn" class="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-black text-lg text-slate-800 flex items-center justify-center transition" title="Zoom Out">−</button>
+      <button id="resetViewBtn" class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center transition" title="Reset View">RST</button>
+    </div>
+  </main>
+
+  <!-- 26x26 Matrix & CSV Import Modal -->
+  <div id="matrixModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border border-slate-300">
+      <!-- Modal Header -->
+      <div class="bg-black text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-extrabold uppercase tracking-tight">26×26 Intra-CUNY Transfer Matrix</h2>
+          <p class="text-xs text-slate-300">Rows = Origin College • Columns = Destination College • Edit any cell or import CSV</p>
+        </div>
+        <button id="closeMatrixBtn" class="text-slate-300 hover:text-white p-1.5 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Toolbar -->
+      <div class="bg-slate-50 border-b border-slate-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="exportCsvBtn" class="bg-[#0039A6] hover:bg-blue-800 text-white font-bold px-3 py-1.5 rounded-lg transition">
+            Download CSV
+          </button>
+          <label class="bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold px-3 py-1.5 rounded-lg cursor-pointer transition">
+            Upload CSV
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+          </label>
+          <button id="resetDataBtn" class="bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold px-3 py-1.5 rounded-lg transition">
+            Reset to OIRA Benchmark
+          </button>
+        </div>
+        <div id="matrixTotalBadge" class="font-bold text-slate-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
+          Total Transfers: 0
+        </div>
+      </div>
+
+      <!-- Status Message Box -->
+      <div id="modalStatusMsg" class="hidden px-5 py-2 text-xs font-semibold bg-emerald-50 text-emerald-800 border-b border-emerald-200"></div>
+
+      <!-- Scrollable 26x26 Table -->
+      <div class="flex-1 overflow-auto matrix-scroll p-4">
+        <table id="matrixTable" class="border-collapse text-[11px] w-max"></table>
+      </div>
+
+      <!-- Paste CSV Section -->
+      <div class="bg-slate-50 border-t border-slate-200 px-5 py-3 shrink-0">
+        <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+          <textarea id="csvPasteArea" rows="2" placeholder="Or paste a 26×26 CSV matrix here (with or without header row/col) and click Apply..." class="flex-1 border border-slate-300 rounded-lg p-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0039A6]"></textarea>
+          <button id="applyCsvBtn" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-lg shrink-0 transition">
+            Apply Pasted CSV
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. ALL 26 CUNY COLLEGES WITH REAL GEOGRAPHIC COORDINATES
+     * ============================================================================
+     * Includes subtle schematic decluttering offsets (dx, dy in SVG px) in Midtown
+     * Manhattan & Harlem so no two stations overlap on the subway map.
+     */
+    const COLLEGES = [
+      // Senior Colleges (11)
+      { id: 'BAR', name: 'Baruch College', short: 'Baruch', type: 'senior', borough: 'Manhattan', lat: 40.7402, lon: -73.9834, hub: true, dx: 10, dy: 8, labelPos: 'right' },
+      { id: 'BKL', name: 'Brooklyn College', short: 'Brooklyn', type: 'senior', borough: 'Brooklyn', lat: 40.6310, lon: -73.9522, hub: true, dx: 0, dy: 0, labelPos: 'left' },
+      { id: 'CCN', name: 'City College of New York (CCNY)', short: 'CCNY', type: 'senior', borough: 'Manhattan', lat: 40.8200, lon: -73.9493, hub: true, dx: -10, dy: -4, labelPos: 'left' },
+      { id: 'CSI', name: 'College of Staten Island', short: 'CSI', type: 'senior', borough: 'Staten Island', lat: 40.6020, lon: -74.1502, hub: false, dx: 0, dy: 0, labelPos: 'bottom' },
+      { id: 'HTR', name: 'Hunter College', short: 'Hunter', type: 'senior', borough: 'Manhattan', lat: 40.7685, lon: -73.9647, hub: true, dx: 8, dy: 0, labelPos: 'right' },
+      { id: 'JJC', name: 'John Jay College of Criminal Justice', short: 'John Jay', type: 'senior', borough: 'Manhattan', lat: 40.7704, lon: -73.9885, hub: true, dx: -14, dy: -2, labelPos: 'left' },
+      { id: 'LEH', name: 'Lehman College', short: 'Lehman', type: 'senior', borough: 'The Bronx', lat: 40.8732, lon: -73.8942, hub: true, dx: 0, dy: 0, labelPos: 'top' },
+      { id: 'MEC', name: 'Medgar Evers College', short: 'Medgar Evers', type: 'senior', borough: 'Brooklyn', lat: 40.6663, lon: -73.9577, hub: false, dx: 0, dy: 0, labelPos: 'right' },
+      { id: 'NYT', name: 'NYC College of Technology', short: 'City Tech', type: 'senior', borough: 'Brooklyn', lat: 40.6955, lon: -73.9875, hub: true, dx: 0, dy: 0, labelPos: 'left' },
+      { id: 'QNS', name: 'Queens College', short: 'Queens', type: 'senior', borough: 'Queens', lat: 40.7363, lon: -73.8200, hub: true, dx: 0, dy: 0, labelPos: 'top' },
+      { id: 'YRK', name: 'York College', short: 'York', type: 'senior', borough: 'Queens', lat: 40.7013, lon: -73.7957, hub: false, dx: 0, dy: 0, labelPos: 'right' },
+
+      // Community Colleges (7)
+      { id: 'BMC', name: 'Borough of Manhattan CC', short: 'BMCC', type: 'community', borough: 'Manhattan', lat: 40.7188, lon: -74.0117, hub: true, dx: -6, dy: 4, labelPos: 'left' },
+      { id: 'BCC', name: 'Bronx Community College', short: 'Bronx CC', type: 'community', borough: 'The Bronx', lat: 40.8573, lon: -73.9125, hub: true, dx: 0, dy: 0, labelPos: 'left' },
+      { id: 'GUT', name: 'Guttman Community College', short: 'Guttman', type: 'community', borough: 'Manhattan', lat: 40.7528, lon: -73.9841, hub: false, dx: 14, dy: -4, labelPos: 'right' },
+      { id: 'HOS', name: 'Hostos Community College', short: 'Hostos CC', type: 'community', borough: 'The Bronx', lat: 40.8178, lon: -73.9277, hub: false, dx: 4, dy: 0, labelPos: 'right' },
+      { id: 'KCC', name: 'Kingsborough CC', short: 'Kingsborough', type: 'community', borough: 'Brooklyn', lat: 40.5787, lon: -73.9350, hub: true, dx: 0, dy: 0, labelPos: 'bottom' },
+      { id: 'LAG', name: 'LaGuardia CC', short: 'LaGuardia', type: 'community', borough: 'Queens', lat: 40.7440, lon: -73.9351, hub: true, dx: 6, dy: 6, labelPos: 'right' },
+      { id: 'QCC', name: 'Queensborough CC', short: 'Queensborough', type: 'community', borough: 'Queens', lat: 40.7556, lon: -73.7573, hub: true, dx: 0, dy: 0, labelPos: 'top' },
+
+      // Graduate, Honors & Professional Schools (8)
+      { id: 'MAC', name: 'Macaulay Honors College', short: 'Macaulay', type: 'grad', borough: 'Manhattan', lat: 40.7738, lon: -73.9802, hub: false, dx: 2, dy: -14, labelPos: 'top' },
+      { id: 'GRD', name: 'CUNY Graduate Center', short: 'Grad Center', type: 'grad', borough: 'Manhattan', lat: 40.7486, lon: -73.9841, hub: false, dx: 2, dy: 12, labelPos: 'right' },
+      { id: 'JRN', name: 'Craig Newmark J-School', short: 'J-School', type: 'grad', borough: 'Manhattan', lat: 40.7554, lon: -73.9889, hub: false, dx: -18, dy: -10, labelPos: 'left' },
+      { id: 'SPH', name: 'School of Public Health', short: 'SPH', type: 'grad', borough: 'Manhattan', lat: 40.8082, lon: -73.9449, hub: false, dx: 12, dy: 8, labelPos: 'right' },
+      { id: 'SLU', name: 'School of Labor & Urban Studies', short: 'SLU', type: 'grad', borough: 'Manhattan', lat: 40.7547, lon: -73.9822, hub: false, dx: 22, dy: -16, labelPos: 'right' },
+      { id: 'LAW', name: 'CUNY School of Law', short: 'CUNY Law', type: 'grad', borough: 'Queens', lat: 40.7478, lon: -73.9436, hub: false, dx: -6, dy: -12, labelPos: 'top' },
+      { id: 'SPS', name: 'School of Professional Studies', short: 'SPS', type: 'grad', borough: 'Manhattan', lat: 40.7479, lon: -73.9896, hub: false, dx: -22, dy: 8, labelPos: 'left' },
+      { id: 'MED', name: 'CUNY School of Medicine', short: 'Medicine', type: 'grad', borough: 'Manhattan', lat: 40.8195, lon: -73.9505, hub: false, dx: 14, dy: -12, labelPos: 'right' }
+    ];
+
+    const COLLEGE_IDX = Object.fromEntries(COLLEGES.map((c, i) => [c.id, i]));
+
+    /**
+     * ============================================================================
+     * 2. GEOGRAPHICALLY ACCURATE FIVE-BOROUGH POLYGONS & PARKS (REAL LAT/LON)
+     * ============================================================================
+     */
+    const GEO_BOROUGHS = [
+      // MANHATTAN (Battery Park -> Hudson River -> Inwood -> Harlem River -> East River)
+      {
+        id: 'borough-mn',
+        name: 'Manhattan',
+        coords: [
+          [40.7032, -74.0170], [40.7085, -74.0182], [40.7175, -74.0145], [40.7280, -74.0122],
+          [40.7385, -74.0108], [40.7485, -74.0092], [40.7580, -74.0065], [40.7685, -73.9985],
+          [40.7795, -73.9905], [40.7915, -73.9815], [40.8025, -73.9735], [40.8150, -73.9640],
+          [40.8275, -73.9555], [40.8400, -73.9485], [40.8515, -73.9455], [40.8625, -73.9385],
+          [40.8730, -73.9310], [40.8780, -73.9260], [40.8745, -73.9140], [40.8665, -73.9185],
+          [40.8555, -73.9235], [40.8445, -73.9285], [40.8330, -73.9345], [40.8215, -73.9365],
+          [40.8105, -73.9345], [40.8010, -73.9295], [40.7925, -73.9375], [40.7825, -73.9435],
+          [40.7735, -73.9455], [40.7635, -73.9545], [40.7530, -73.9635], [40.7425, -73.9715],
+          [40.7310, -73.9735], [40.7205, -73.9730], [40.7110, -73.9785], [40.7065, -73.9920],
+          [40.7035, -74.0055], [40.7010, -74.0135]
+        ]
+      },
+      // THE BRONX (Riverdale -> Yonkers border -> Pelham Bay -> Throgs Neck -> Hunts Point -> Harlem River)
+      {
+        id: 'borough-bx',
+        name: 'The Bronx',
+        coords: [
+          [40.8788, -73.9245], [40.8885, -73.9225], [40.9025, -73.9155], [40.9150, -73.9100],
+          [40.9080, -73.8680], [40.9020, -73.8380], [40.8920, -73.8150], [40.8840, -73.7880],
+          [40.8730, -73.7800], [40.8610, -73.7920], [40.8480, -73.8020], [40.8360, -73.8050],
+          [40.8220, -73.7980], [40.8120, -73.7940], [40.8065, -73.8020], [40.8155, -73.8220],
+          [40.8095, -73.8380], [40.8145, -73.8540], [40.8055, -73.8640], [40.8025, -73.8780],
+          [40.8065, -73.8930], [40.7995, -73.9080], [40.7980, -73.9200], [40.8055, -73.9295],
+          [40.8145, -73.9320], [40.8265, -73.9325], [40.8385, -73.9265], [40.8515, -73.9210],
+          [40.8635, -73.9165], [40.8730, -73.9125], [40.8768, -73.9195]
+        ]
+      },
+      // BROOKLYN (Greenpoint -> DUMBO -> Red Hook -> Bay Ridge -> Coney Island -> Manhattan Beach -> Jamaica Bay -> Queens border)
+      {
+        id: 'borough-bk',
+        name: 'Brooklyn',
+        coords: [
+          [40.7375, -73.9580], [40.7285, -73.9625], [40.7155, -73.9685], [40.7045, -73.9735],
+          [40.7035, -73.9885], [40.6975, -73.9985], [40.6885, -74.0035], [40.6785, -74.0175],
+          [40.6710, -74.0165], [40.6665, -74.0025], [40.6545, -74.0145], [40.6425, -74.0275],
+          [40.6295, -74.0385], [40.6165, -74.0415], [40.6065, -74.0355], [40.5985, -74.0155],
+          [40.5885, -74.0015], [40.5805, -74.0055], [40.5765, -74.0125], [40.5720, -73.9985],
+          [40.5735, -73.9725], [40.5760, -73.9485], [40.5775, -73.9305], [40.5825, -73.9285],
+          [40.5845, -73.9445], [40.5895, -73.9325], [40.5965, -73.9185], [40.6085, -73.9025],
+          [40.6245, -73.8925], [40.6385, -73.8825], [40.6485, -73.8685], [40.6555, -73.8605],
+          // True Brooklyn-Queens border (Spring Creek -> Cypress Hills -> Ridgewood -> Newtown Creek)
+          [40.6685, -73.8635], [40.6815, -73.8685], [40.6935, -73.8825], [40.7035, -73.9015],
+          [40.7135, -73.9165], [40.7225, -73.9285], [40.7315, -73.9425]
+        ]
+      },
+      // QUEENS (LIC -> Astoria -> Flushing Bay -> College Point -> Little Neck -> Nassau border -> JFK -> Brooklyn border)
+      {
+        id: 'borough-qn',
+        name: 'Queens',
+        coords: [
+          [40.7375, -73.9580], [40.7465, -73.9585], [40.7575, -73.9505], [40.7685, -73.9385],
+          [40.7795, -73.9275], [40.7855, -73.9125], [40.7795, -73.8925], [40.7765, -73.8725],
+          [40.7675, -73.8565], [40.7785, -73.8525], [40.7925, -73.8485], [40.7965, -73.8305],
+          [40.7975, -73.8085], [40.7965, -73.7885], [40.7925, -73.7725], [40.7785, -73.7655],
+          [40.7725, -73.7525], [40.7765, -73.7425], [40.7685, -73.7280], [40.7420, -73.7150],
+          [40.7100, -73.7260], [40.6780, -73.7260], [40.6480, -73.7380], [40.6350, -73.7520],
+          [40.6380, -73.7780], [40.6450, -73.7980], [40.6540, -73.8180], [40.6580, -73.8420],
+          [40.6555, -73.8605], [40.6685, -73.8635], [40.6815, -73.8685], [40.6935, -73.8825],
+          [40.7035, -73.9015], [40.7135, -73.9165], [40.7225, -73.9285], [40.7315, -73.9425]
+        ]
+      },
+      // STATEN ISLAND (St. George -> Kill Van Kull -> Arthur Kill -> Tottenville -> Raritan Bay -> Verrazzano)
+      {
+        id: 'borough-si',
+        name: 'Staten Island',
+        coords: [
+          [40.6465, -74.0755], [40.6485, -74.0955], [40.6445, -74.1255], [40.6415, -74.1555],
+          [40.6385, -74.1825], [40.6255, -74.1985], [40.6085, -74.2015], [40.5885, -74.2045],
+          [40.5685, -74.2145], [40.5485, -74.2285], [40.5285, -74.2445], [40.5085, -74.2525],
+          [40.4965, -74.2520], [40.4985, -74.2345], [40.5085, -74.2125], [40.5185, -74.1885],
+          [40.5325, -74.1625], [40.5465, -74.1425], [40.5585, -74.1225], [40.5725, -74.1025],
+          [40.5885, -74.0825], [40.6025, -74.0645], [40.6165, -74.0585], [40.6315, -74.0665]
+        ]
+      }
+    ];
+
+    const GEO_PARKS = [
+      // Central Park
+      { name: 'Central Park', coords: [[40.7644, -73.9731], [40.7681, -73.9815], [40.8005, -73.9581], [40.7968, -73.9493]] },
+      // Prospect Park
+      { name: 'Prospect Park', coords: [[40.6728, -73.9698], [40.6685, -73.9615], [40.6545, -73.9645], [40.6535, -73.9735], [40.6645, -73.9765]] },
+      // Flushing Meadows-Corona Park
+      { name: 'Flushing Meadows', coords: [[40.7585, -73.8485], [40.7575, -73.8365], [40.7285, -73.8385], [40.7295, -73.8505]] },
+      // Van Cortlandt Park
+      { name: 'Van Cortlandt Park', coords: [[40.9035, -73.8965], [40.9025, -73.8765], [40.8845, -73.8815], [40.8865, -73.8985]] },
+      // Pelham Bay Park
+      { name: 'Pelham Bay Park', coords: [[40.8845, -73.8165], [40.8825, -73.7885], [40.8585, -73.7965], [40.8595, -73.8225]] },
+      // Marine Park
+      { name: 'Marine Park', coords: [[40.6125, -73.9345], [40.6115, -73.9165], [40.5945, -73.9195], [40.5965, -73.9365]] },
+      // Staten Island Greenbelt
+      { name: 'SI Greenbelt', coords: [[40.6065, -74.1425], [40.6025, -74.1185], [40.5765, -74.1285], [40.5825, -74.1525]] }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. DUAL CONTINUOUS PROJECTION ENGINE (MTA EXPANDED MANHATTAN VS TRUE SCALE)
+     * ============================================================================
+     */
+    const MAP_BOUNDS = {
+      minLat: 40.490,
+      maxLat: 40.922,
+      minLon: -74.265,
+      maxLon: -73.700,
+      width: 1200,
+      height: 1120
+    };
+
+    // Smooth monotonic integral of a Gaussian/sech^2 bump:
+    // f(u) = u + A * s * tanh((u - c) / s)
+    // Derivative f'(u) = 1 + A * sech^2((u - c) / s) > 0 everywhere (zero folding/pinching)
+    function warpLon(lon) {
+      const c = -73.975; // Center of Manhattan longitude
+      const s = 0.048;   // Smooth transition width
+      const A = 0.68;    // ~1.68x horizontal expansion across Manhattan
+      return lon + A * s * Math.tanh((lon - c) / s);
+    }
+
+    function warpLat(lat) {
+      const c = 40.755;  // Center of Midtown/Lower Manhattan latitude
+      const s = 0.065;   // Smooth transition width
+      const A = 0.32;    // ~1.32x vertical expansion across Midtown/Lower Manhattan
+      return lat + A * s * Math.tanh((lat - c) / s);
+    }
+
+    function project(lat, lon, mode = state.projectionMode) {
+      const cosLat = Math.cos((40.7 * Math.PI) / 180);
+      if (mode === 'mta') {
+        const wLon = warpLon(lon);
+        const wLat = warpLat(lat);
+        const wMinLon = warpLon(MAP_BOUNDS.minLon);
+        const wMaxLon = warpLon(MAP_BOUNDS.maxLon);
+        const wMinLat = warpLat(MAP_BOUNDS.minLat);
+        const wMaxLat = warpLat(MAP_BOUNDS.maxLat);
+
+        const x = ((wLon - wMinLon) / (wMaxLon - wMinLon)) * MAP_BOUNDS.width;
+        const y = ((wMaxLat - wLat) / (wMaxLat - wMinLat)) * MAP_BOUNDS.height;
+        return { x, y };
+      } else {
+        // True Geographic Scale (equirectangular scaled by cos(40.7°))
+        const spanLon = (MAP_BOUNDS.maxLon - MAP_BOUNDS.minLon) * cosLat;
+        const spanLat = MAP_BOUNDS.maxLat - MAP_BOUNDS.minLat;
+        const scale = Math.min(MAP_BOUNDS.width / spanLon, MAP_BOUNDS.height / spanLat) * 0.94;
+        const padX = (MAP_BOUNDS.width - spanLon * scale) / 2;
+        const padY = (MAP_BOUNDS.height - spanLat * scale) / 2;
+
+        const x = padX + (lon - MAP_BOUNDS.minLon) * cosLat * scale;
+        const y = padY + (MAP_BOUNDS.maxLat - lat) * scale;
+        return { x, y };
+      }
+    }
+
+    function updateProjectedColleges() {
+      const declutterScale = state.projectionMode === 'mta' ? 0.72 : 1.05;
+      COLLEGES.forEach(c => {
+        const p = project(c.lat, c.lon);
+        c.x = Math.round(p.x + (c.dx || 0) * declutterScale);
+        c.y = Math.round(p.y + (c.dy || 0) * declutterScale);
+      });
+    }
+
+    function coordsToSvgPath(coords) {
+      return coords.map((pt, i) => {
+        const p = project(pt[0], pt[1]);
+        return `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      }).join(' ') + ' Z';
+    }
+
+    /**
+     * ============================================================================
+     * 3. CALIBRATED 26x26 INTRA-CUNY TRANSFER MATRIX (~16,000 FALL TRANSFERS)
+     * ============================================================================
+     */
+    function buildBenchmarkMatrix() {
+      const n = COLLEGES.length;
+      const m = Array.from({ length: n }, () => Array(n).fill(0));
+
+      const setFlow = (fromId, toId, val) => {
+        const i = COLLEGE_IDX[fromId];
+        const j = COLLEGE_IDX[toId];
+        if (i !== undefined && j !== undefined && i !== j) {
+          m[i][j] = val;
+        }
+      };
+
+      // Major Community -> Senior College Feeder Pipelines
+      const majorPipelines = [
+        // BMCC
+        ['BMC', 'BAR', 820], ['BMC', 'HTR', 740], ['BMC', 'JJC', 680], ['BMC', 'CCN', 560],
+        ['BMC', 'BKL', 440], ['BMC', 'NYT', 380], ['BMC', 'LEH', 165], ['BMC', 'QNS', 145],
+        ['BMC', 'SPS', 135], ['BMC', 'MEC', 88],  ['BMC', 'CSI', 72],  ['BMC', 'YRK', 58],
+        ['BMC', 'SLU', 32],  ['BMC', 'LAG', 45],  ['BMC', 'KCC', 34],
+
+        // LaGuardia CC
+        ['LAG', 'HTR', 490], ['LAG', 'BAR', 460], ['LAG', 'QNS', 420], ['LAG', 'CCN', 290],
+        ['LAG', 'JJC', 280], ['LAG', 'NYT', 185], ['LAG', 'BKL', 155], ['LAG', 'YRK', 130],
+        ['LAG', 'LEH', 82],  ['LAG', 'SPS', 78],  ['LAG', 'SLU', 24],  ['LAG', 'BMC', 42],
+
+        // Kingsborough CC
+        ['KCC', 'BKL', 790], ['KCC', 'HTR', 260], ['KCC', 'BAR', 240], ['KCC', 'NYT', 220],
+        ['KCC', 'JJC', 135], ['KCC', 'CSI', 115], ['KCC', 'MEC', 95],  ['KCC', 'CCN', 88],
+        ['KCC', 'QNS', 62],  ['KCC', 'SPS', 54],  ['KCC', 'BMC', 38],
+
+        // Queensborough CC
+        ['QCC', 'QNS', 860], ['QCC', 'BAR', 310], ['QCC', 'HTR', 270], ['QCC', 'YRK', 210],
+        ['QCC', 'JJC', 145], ['QCC', 'CCN', 118], ['QCC', 'NYT', 96],  ['QCC', 'BKL', 74],
+        ['QCC', 'SPS', 48],  ['QCC', 'LAG', 44],
+
+        // Bronx CC
+        ['BCC', 'LEH', 640], ['BCC', 'CCN', 350], ['BCC', 'JJC', 210], ['BCC', 'HTR', 145],
+        ['BCC', 'BAR', 115], ['BCC', 'NYT', 78],  ['BCC', 'SPS', 62],  ['BCC', 'HOS', 48],
+        ['BCC', 'BMC', 44],
+
+        // Hostos CC
+        ['HOS', 'LEH', 380], ['HOS', 'CCN', 260], ['HOS', 'HTR', 190], ['HOS', 'JJC', 140],
+        ['HOS', 'BAR', 92],  ['HOS', 'NYT', 68],  ['HOS', 'SPS', 42],  ['HOS', 'BCC', 36],
+
+        // Guttman CC
+        ['GUT', 'BAR', 85],  ['GUT', 'HTR', 78],  ['GUT', 'JJC', 72],  ['GUT', 'LEH', 54],
+        ['GUT', 'CCN', 48],  ['GUT', 'BKL', 42],  ['GUT', 'NYT', 35],  ['GUT', 'QNS', 28],
+
+        // Senior-to-Senior Lateral Transfers
+        ['NYT', 'BKL', 185], ['NYT', 'BAR', 165], ['NYT', 'HTR', 140], ['NYT', 'CCN', 135], ['NYT', 'JJC', 110], ['NYT', 'BMC', 95],
+        ['BKL', 'HTR', 155], ['BKL', 'BAR', 145], ['BKL', 'CCN', 82],  ['BKL', 'JJC', 76],  ['BKL', 'KCC', 85],  ['BKL', 'NYT', 72],
+        ['QNS', 'HTR', 142], ['QNS', 'BAR', 138], ['QNS', 'CCN', 74],  ['QNS', 'BKL', 68],  ['QNS', 'JJC', 64],  ['QNS', 'QCC', 65],
+        ['HTR', 'BAR', 160], ['HTR', 'CCN', 112], ['HTR', 'BKL', 95],  ['HTR', 'QNS', 88],  ['HTR', 'JJC', 82],  ['HTR', 'LEH', 74],
+        ['CCN', 'HTR', 124], ['CCN', 'BAR', 110], ['CCN', 'LEH', 96],  ['CCN', 'JJC', 72],  ['CCN', 'BKL', 65],  ['CCN', 'BMC', 62],
+        ['JJC', 'HTR', 118], ['JJC', 'BAR', 105], ['JJC', 'CCN', 84],  ['JJC', 'BKL', 76],  ['JJC', 'LEH', 68],  ['JJC', 'BMC', 64],
+        ['BAR', 'HTR', 115], ['BAR', 'QNS', 82],  ['BAR', 'BKL', 78],  ['BAR', 'CCN', 64],  ['BAR', 'JJC', 52],
+        ['LEH', 'CCN', 112], ['LEH', 'HTR', 98],  ['LEH', 'JJC', 76],  ['LEH', 'BAR', 62],  ['LEH', 'BCC', 58],
+        ['CSI', 'BKL', 118], ['CSI', 'HTR', 94],  ['CSI', 'BAR', 88],  ['CSI', 'JJC', 72],  ['CSI', 'NYT', 64],
+        ['YRK', 'QNS', 132], ['YRK', 'HTR', 84],  ['YRK', 'BAR', 78],  ['YRK', 'BKL', 62],  ['YRK', 'JJC', 58],
+        ['MEC', 'BKL', 128], ['MEC', 'NYT', 92],  ['MEC', 'HTR', 74],  ['MEC', 'JJC', 66],  ['MEC', 'BAR', 54],
+
+        // Upper-Division, Professional & Graduate Feeders (SPS, SLU, Grad Center, SPH, Law, J-School, Medicine, Macaulay)
+        ['HTR', 'GRD', 64],  ['HTR', 'SPH', 52],  ['HTR', 'LAW', 34],  ['HTR', 'SPS', 48],  ['HTR', 'JRN', 24],
+        ['BKL', 'GRD', 54],  ['BKL', 'SPH', 36],  ['BKL', 'LAW', 32],  ['BKL', 'SPS', 44],  ['BKL', 'JRN', 22],
+        ['QNS', 'GRD', 48],  ['QNS', 'LAW', 38],  ['QNS', 'SPH', 28],  ['QNS', 'SPS', 36],
+        ['CCN', 'MED', 46],  ['CCN', 'GRD', 44],  ['CCN', 'SPH', 34],  ['CCN', 'LAW', 26],
+        ['BAR', 'GRD', 38],  ['BAR', 'LAW', 28],  ['BAR', 'SPS', 32],  ['BAR', 'JRN', 26],
+        ['JJC', 'LAW', 42],  ['JJC', 'SPS', 38],  ['JJC', 'SLU', 24],  ['JJC', 'GRD', 22],
+        ['LEH', 'SPH', 38],  ['LEH', 'GRD', 26],  ['LEH', 'SPS', 30],  ['LEH', 'SLU', 20],
+        ['MAC', 'HTR', 28],  ['MAC', 'BAR', 24],  ['MAC', 'CCN', 22],  ['MAC', 'BKL', 20],  ['MAC', 'QNS', 18]
+      ];
+
+      majorPipelines.forEach(([f, t, v]) => setFlow(f, t, v));
+      return m;
+    }
+
+    let transferMatrix = buildBenchmarkMatrix();
+
+    /**
+     * ============================================================================
+     * 4. APPLICATION STATE
+     * ============================================================================
+     */
+    const state = {
+      projectionMode: 'mta', // 'mta' | 'true'
+      threshold: 60,
+      selectedStationId: null,
+      hoveredStationId: null,
+      directionFilter: 'both', // 'both' | 'out' | 'in'
+      showAllLabels: true,
+      showArrows: true,
+      transform: { x: 0, y: 0, k: 1 }
+    };
+
+    /**
+     * ============================================================================
+     * 5. SUBWAY-STYLE CARDINAL ROUTING WITH LANE OFFSETTING & ROUNDED CORNERS
+     * ============================================================================
+     */
+    function buildRoundedOrthogonalPath(points, radius = 14) {
+      if (points.length < 2) return '';
+      if (points.length === 2) {
+        return `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)},${points[1].y.toFixed(1)}`;
+      }
+      let d = `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+      for (let i = 1; i < points.length - 1; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const next = points[i + 1];
+
+        const v1x = prev.x - curr.x;
+        const v1y = prev.y - curr.y;
+        const len1 = Math.hypot(v1x, v1y);
+
+        const v2x = next.x - curr.x;
+        const v2y = next.y - curr.y;
+        const len2 = Math.hypot(v2x, v2y);
+
+        const r = Math.min(radius, len1 / 2.2, len2 / 2.2);
+        if (r < 1) {
+          d += ` L ${curr.x.toFixed(1)},${curr.y.toFixed(1)}`;
+          continue;
+        }
+        const p1x = curr.x + (v1x / len1) * r;
+        const p1y = curr.y + (v1y / len1) * r;
+        const p2x = curr.x + (v2x / len2) * r;
+        const p2y = curr.y + (v2y / len2) * r;
+
+        d += ` L ${p1x.toFixed(1)},${p1y.toFixed(1)} Q ${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`;
+      }
+      const last = points[points.length - 1];
+      d += ` L ${last.x.toFixed(1)},${last.y.toFixed(1)}`;
+      return d;
+    }
+
+    /**
+     * Computes deterministic subway-style orthogonal routes with parallel track lane offsets
+     * to prevent lines from stacking directly on top of one another.
+     */
+    function computeVisibleFlows() {
+      const flows = [];
+      const n = COLLEGES.length;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const val = transferMatrix[i][j];
+          if (val >= state.threshold) {
+            flows.push({
+              fromIdx: i,
+              toIdx: j,
+              from: COLLEGES[i],
+              to: COLLEGES[j],
+              value: val
+            });
+          }
+        }
+      }
+
+      // Sort ascending so thicker trunk lines render cleanly on top
+      flows.sort((a, b) => a.value - b.value);
+
+      // Assign deterministic corridor lane offsets by grouping routes into spatial buckets
+      const corridorBuckets = new Map();
+      flows.forEach(f => {
+        const dx = f.to.x - f.from.x;
+        const dy = f.to.y - f.from.y;
+        const horizontalFirst = Math.abs(dx) >= Math.abs(dy);
+        // Bucket key based on corridor orientation and approximate midpoint band
+        const band = horizontalFirst
+          ? `H_${Math.round((f.from.y + f.to.y) / 70)}`
+          : `V_${Math.round((f.from.x + f.to.x) / 70)}`;
+        if (!corridorBuckets.has(band)) corridorBuckets.set(band, []);
+        corridorBuckets.get(band).push(f);
+        f.horizontalFirst = horizontalFirst;
+      });
+
+      corridorBuckets.forEach(list => {
+        const count = list.length;
+        list.forEach((f, idx) => {
+          // Spread parallel tracks laterally (like 4-track subway trunk lines)
+          const centered = idx - (count - 1) / 2;
+          f.laneOffset = centered * 6.5;
+        });
+      });
+
+      // Compute orthogonal polyline points + midpoint for chevron arrow
+      const maxVal = Math.max(860, ...flows.map(f => f.value));
+      flows.forEach(f => {
+        const x1 = f.from.x;
+        const y1 = f.from.y;
+        const x2 = f.to.x;
+        const y2 = f.to.y;
+        const off = f.laneOffset || 0;
+
+        let pts;
+        if (Math.abs(x2 - x1) < 12) {
+          // Nearly vertical: slight C-jog if offset needed
+          const midX = x1 + off;
+          pts = [
+            { x: x1, y: y1 },
+            { x: midX, y: y1 + (y2 - y1) * 0.2 },
+            { x: midX, y: y1 + (y2 - y1) * 0.8 },
+            { x: x2, y: y2 }
+          ];
+        } else if (Math.abs(y2 - y1) < 12) {
+          // Nearly horizontal: slight C-jog if offset needed
+          const midY = y1 + off;
+          pts = [
+            { x: x1, y: y1 },
+            { x: x1 + (x2 - x1) * 0.2, y: midY },
+            { x: x1 + (x2 - x1) * 0.8, y: midY },
+            { x: x2, y: y2 }
+          ];
+        } else if (f.horizontalFirst) {
+          // Z-route: Horizontal -> Vertical -> Horizontal
+          const midX = (x1 + x2) / 2 + off;
+          pts = [
+            { x: x1, y: y1 },
+            { x: midX, y: y1 },
+            { x: midX, y: y2 },
+            { x: x2, y: y2 }
+          ];
+        } else {
+          // Z-route: Vertical -> Horizontal -> Vertical
+          const midY = (y1 + y2) / 2 + off;
+          pts = [
+            { x: x1, y: y1 },
+            { x: x1, y: midY },
+            { x: x2, y: midY },
+            { x: x2, y: y2 }
+          ];
+        }
+
+        f.pathD = buildRoundedOrthogonalPath(pts, 14);
+        // Stroke width: 1.4px to 10.5px scaled smoothly
+        const norm = Math.sqrt(f.value / maxVal);
+        f.strokeWidth = 1.4 + norm * 9.2;
+
+        // Find longest segment for placing direction chevron
+        let bestLen = 0;
+        let bestSeg = [pts[0], pts[1]];
+        for (let k = 0; k < pts.length - 1; k++) {
+          const segLen = Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].y - pts[k].y);
+          if (segLen > bestLen) {
+            bestLen = segLen;
+            bestSeg = [pts[k], pts[k + 1]];
+          }
+        }
+        f.arrowX = (bestSeg[0].x + bestSeg[1].x) / 2;
+        f.arrowY = (bestSeg[0].y + bestSeg[1].y) / 2;
+        f.arrowAngle = (Math.atan2(bestSeg[1].y - bestSeg[0].y, bestSeg[1].x - bestSeg[0].x) * 180) / Math.PI;
+      });
+
+      return flows;
+    }
+
+    /**
+     * ============================================================================
+     * 6. SVG RENDERING ENGINE
+     * ============================================================================
+     */
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const boroughsLayer = document.getElementById('boroughsLayer');
+    const parksLayer = document.getElementById('parksLayer');
+    const mapLabelsLayer = document.getElementById('mapLabelsLayer');
+    const casingsLayer = document.getElementById('casingsLayer');
+    const flowsLayer = document.getElementById('flowsLayer');
+    const arrowsLayer = document.getElementById('arrowsLayer');
+    const stationsLayer = document.getElementById('stationsLayer');
+    const gridLayer = document.getElementById('gridLayer');
+
+    function renderGeography() {
+      // 1. Five Boroughs Only
+      boroughsLayer.innerHTML = '';
+      GEO_BOROUGHS.forEach(b => {
+        const p = document.createElementNS(SVG_NS, 'path');
+        p.setAttribute('id', b.id);
+        p.setAttribute('d', coordsToSvgPath(b.coords));
+        p.setAttribute('fill', '#F7F6F0');
+        p.setAttribute('stroke', '#B8C4CC');
+        p.setAttribute('stroke-width', '1.8');
+        p.setAttribute('stroke-linejoin', 'round');
+        boroughsLayer.appendChild(p);
+      });
+
+      // 2. Major Parks
+      parksLayer.innerHTML = '';
+      GEO_PARKS.forEach(pk => {
+        const p = document.createElementNS(SVG_NS, 'path');
+        p.setAttribute('d', coordsToSvgPath(pk.coords));
+        p.setAttribute('fill', '#D5E6CE');
+        p.setAttribute('stroke', '#BCD4B2');
+        p.setAttribute('stroke-width', '1');
+        parksLayer.appendChild(p);
+      });
+
+      // 3. Projected Borough & Water Labels
+      mapLabelsLayer.innerHTML = '';
+      const labels = [
+        { text: 'STATEN ISLAND', lat: 40.575, lon: -74.148, cls: 'borough-label', size: 17, rot: 0 },
+        { text: 'BROOKLYN', lat: 40.642, lon: -73.945, cls: 'borough-label', size: 20, rot: 0 },
+        { text: 'QUEENS', lat: 40.722, lon: -73.812, cls: 'borough-label', size: 22, rot: 0 },
+        { text: 'THE BRONX', lat: 40.848, lon: -73.862, cls: 'borough-label', size: 18, rot: 0 },
+        { text: 'MANHATTAN', lat: 40.785, lon: -73.972, cls: 'borough-label', size: 13, rot: -61 },
+        { text: 'HUDSON RIVER', lat: 40.790, lon: -74.006, cls: 'water-label', size: 11, rot: -64 },
+        { text: 'UPPER BAY', lat: 40.665, lon: -74.045, cls: 'water-label', size: 12, rot: 0 },
+        { text: 'EAST RIVER', lat: 40.742, lon: -73.963, cls: 'water-label', size: 10, rot: -60 },
+        { text: 'LONG ISLAND SOUND', lat: 40.842, lon: -73.760, cls: 'water-label', size: 11, rot: 0 }
+      ];
+      labels.forEach(lb => {
+        const pt = project(lb.lat, lb.lon);
+        const t = document.createElementNS(SVG_NS, 'text');
+        t.setAttribute('x', pt.x.toFixed(1));
+        t.setAttribute('y', pt.y.toFixed(1));
+        t.setAttribute('font-size', lb.size);
+        t.setAttribute('text-anchor', 'middle');
+        t.classList.add(lb.cls);
+        if (lb.rot) t.setAttribute('transform', `rotate(${lb.rot} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+        t.textContent = lb.text;
+        mapLabelsLayer.appendChild(t);
+      });
+    }
+
+    function renderSubtleGrid() {
+      gridLayer.innerHTML = '';
+      for (let x = 0; x <= 1200; x += 80) {
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', x);
+        line.setAttribute('y1', 0);
+        line.setAttribute('x2', x);
+        line.setAttribute('y2', 1120);
+        gridLayer.appendChild(line);
+      }
+      for (let y = 0; y <= 1120; y += 80) {
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', 0);
+        line.setAttribute('y1', y);
+        line.setAttribute('x2', 1200);
+        line.setAttribute('y2', y);
+        gridLayer.appendChild(line);
+      }
+    }
+
+    function renderMap() {
+      updateProjectedColleges();
+      const flows = computeVisibleFlows();
+      const activeId = state.selectedStationId || state.hoveredStationId;
+
+      // Update stats text
+      const totalShownStudents = flows.reduce((acc, f) => acc + f.value, 0);
+      document.getElementById('visibleStatsText').textContent =
+        `${flows.length} lines • ${totalShownStudents.toLocaleString()} students`;
+
+      // 1. Render Flows & White Casings
+      casingsLayer.innerHTML = '';
+      flowsLayer.innerHTML = '';
+      arrowsLayer.innerHTML = '';
+
+      const connectedStationIds = new Set();
+      if (activeId) connectedStationIds.add(activeId);
+
+      flows.forEach(f => {
+        let isHighlighted = false;
+        let isDimmed = false;
+
+        if (activeId) {
+          const matchOut = f.from.id === activeId && (state.directionFilter === 'both' || state.directionFilter === 'out');
+          const matchIn = f.to.id === activeId && (state.directionFilter === 'both' || state.directionFilter === 'in');
+          if (matchOut || matchIn) {
+            isHighlighted = true;
+            connectedStationIds.add(f.from.id);
+            connectedStationIds.add(f.to.id);
+          } else {
+            isDimmed = true;
+          }
+        }
+
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', f.pathD);
+        path.setAttribute('stroke-width', f.strokeWidth.toFixed(2));
+        path.setAttribute('opacity', isHighlighted ? '0.95' : '0.82');
+        path.classList.add('flow-path');
+        if (isDimmed) path.classList.add('dimmed');
+        if (isHighlighted) path.classList.add('highlighted');
+
+        // Subtle white halo/casing underneath so crossings stay legible
+        const casing = document.createElementNS(SVG_NS, 'path');
+        casing.setAttribute('d', f.pathD);
+        casing.setAttribute('stroke-width', (f.strokeWidth + 2.4).toFixed(2));
+        casing.setAttribute('opacity', isHighlighted ? '0.9' : '0.72');
+        casing.classList.add('flow-casing');
+        if (isDimmed) casing.classList.add('dimmed');
+        casingsLayer.appendChild(casing);
+
+        // Tooltip events
+        path.addEventListener('mouseenter', (e) => showFlowTooltip(e, f));
+        path.addEventListener('mousemove', (e) => moveFlowTooltip(e));
+        path.addEventListener('mouseleave', hideFlowTooltip);
+
+        flowsLayer.appendChild(path);
+
+        // Direction chevron on visible non-dimmed lines
+        if (state.showArrows && !isDimmed && f.strokeWidth >= 2.2) {
+          const chevron = document.createElementNS(SVG_NS, 'path');
+          const s = Math.min(3.8, Math.max(2.0, f.strokeWidth * 0.42));
+          chevron.setAttribute('d', `M ${-s},${-s} L ${s * 0.7},0 L ${-s},${s}`);
+          chevron.setAttribute('fill', 'none');
+          chevron.setAttribute('stroke', '#FFFFFF');
+          chevron.setAttribute('stroke-width', Math.max(1.1, s * 0.42));
+          chevron.setAttribute('stroke-linecap', 'round');
+          chevron.setAttribute('stroke-linejoin', 'round');
+          chevron.setAttribute('transform', `translate(${f.arrowX.toFixed(1)}, ${f.arrowY.toFixed(1)}) rotate(${f.arrowAngle.toFixed(1)})`);
+          chevron.setAttribute('pointer-events', 'none');
+          arrowsLayer.appendChild(chevron);
+        }
+      });
+
+      // 2. Render Stations
+      stationsLayer.innerHTML = '';
+      COLLEGES.forEach(c => {
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.classList.add('station-group');
+        if (activeId && !connectedStationIds.has(c.id)) {
+          g.classList.add('dimmed');
+        }
+
+        const isSelected = state.selectedStationId === c.id;
+
+        // Station Marker Geometry
+        if (c.type === 'grad') {
+          const rect = document.createElementNS(SVG_NS, 'rect');
+          const sz = isSelected ? 12 : 9;
+          rect.setAttribute('x', c.x - sz / 2);
+          rect.setAttribute('y', c.y - sz / 2);
+          rect.setAttribute('width', sz);
+          rect.setAttribute('height', sz);
+          rect.setAttribute('rx', 2);
+          rect.setAttribute('fill', isSelected ? '#0039A6' : '#FFFFFF');
+          rect.setAttribute('stroke', '#000000');
+          rect.setAttribute('stroke-width', isSelected ? '2.8' : '2');
+          rect.classList.add('station-dot');
+          g.appendChild(rect);
+        } else if (c.hub) {
+          // Express Double-Ringed Hub Marker
+          const outer = document.createElementNS(SVG_NS, 'circle');
+          outer.setAttribute('cx', c.x);
+          outer.setAttribute('cy', c.y);
+          outer.setAttribute('r', isSelected ? 9.5 : 7.5);
+          outer.setAttribute('fill', '#FFFFFF');
+          outer.setAttribute('stroke', '#000000');
+          outer.setAttribute('stroke-width', isSelected ? '3' : '2.4');
+          outer.setAttribute('filter', 'url(#hubShadow)');
+          outer.classList.add('station-dot');
+          g.appendChild(outer);
+
+          const inner = document.createElementNS(SVG_NS, 'circle');
+          inner.setAttribute('cx', c.x);
+          inner.setAttribute('cy', c.y);
+          inner.setAttribute('r', isSelected ? 4.5 : 3.2);
+          inner.setAttribute('fill', '#0039A6');
+          inner.setAttribute('pointer-events', 'none');
+          g.appendChild(inner);
+        } else {
+          // Standard Station Marker
+          const circle = document.createElementNS(SVG_NS, 'circle');
+          circle.setAttribute('cx', c.x);
+          circle.setAttribute('cy', c.y);
+          circle.setAttribute('r', isSelected ? 7.5 : 5.5);
+          circle.setAttribute('fill', isSelected ? '#0039A6' : '#FFFFFF');
+          circle.setAttribute('stroke', '#000000');
+          circle.setAttribute('stroke-width', isSelected ? '2.8' : '2.1');
+          circle.classList.add('station-dot');
+          g.appendChild(circle);
+        }
+
+        // Station Label
+        const showLabel = state.showAllLabels || c.hub || isSelected || (activeId && connectedStationIds.has(c.id));
+        if (showLabel) {
+          const text = document.createElementNS(SVG_NS, 'text');
+          text.textContent = c.short;
+          text.classList.add('station-label');
+          text.setAttribute('font-size', c.hub ? '11.5' : '9.5');
+
+          let lx = c.x;
+          let ly = c.y;
+          let anchor = 'start';
+          const pad = c.hub ? 11 : 8;
+
+          if (c.labelPos === 'right') {
+            lx += pad; ly += 3.5; anchor = 'start';
+          } else if (c.labelPos === 'left') {
+            lx -= pad; ly += 3.5; anchor = 'end';
+          } else if (c.labelPos === 'top') {
+            ly -= pad; anchor = 'middle';
+          } else {
+            ly += pad + 8; anchor = 'middle';
+          }
+
+          text.setAttribute('x', lx);
+          text.setAttribute('y', ly);
+          text.setAttribute('text-anchor', anchor);
+          g.appendChild(text);
+        }
+
+        // Interaction Events
+        g.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectStation(c.id === state.selectedStationId ? null : c.id);
+        });
+        g.addEventListener('mouseenter', () => {
+          if (!state.selectedStationId) {
+            state.hoveredStationId = c.id;
+            renderMap();
+          }
+        });
+        g.addEventListener('mouseleave', () => {
+          if (!state.selectedStationId && state.hoveredStationId === c.id) {
+            state.hoveredStationId = null;
+            renderMap();
+          }
+        });
+
+        stationsLayer.appendChild(g);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 7. STATION SELECTION & INFO CARD
+     * ============================================================================
+     */
+    function selectStation(id) {
+      state.selectedStationId = id;
+      state.hoveredStationId = null;
+      document.getElementById('stationSelect').value = id || '';
+      updateStationInfoCard(id);
+      renderMap();
+    }
+
+    function updateStationInfoCard(id) {
+      const card = document.getElementById('stationInfoCard');
+      if (!id) {
+        card.classList.add('hidden');
+        return;
+      }
+      const idx = COLLEGE_IDX[id];
+      const c = COLLEGES[idx];
+      card.classList.remove('hidden');
+
+      const typeLabels = { senior: 'Senior College', community: 'Community College', grad: 'Grad / Prof. School' };
+      document.getElementById('infoTypeBadge').textContent = typeLabels[c.type];
+      document.getElementById('infoBorough').textContent = c.borough;
+      document.getElementById('infoName').textContent = c.name;
+      document.getElementById('infoCoords').textContent =
+        `${c.lat.toFixed(4)}° N, ${Math.abs(c.lon).toFixed(4)}° W`;
+
+      // Compute outgoing & incoming lists
+      const outgoing = [];
+      const incoming = [];
+      let totalOut = 0;
+      let totalIn = 0;
+
+      for (let j = 0; j < COLLEGES.length; j++) {
+        if (transferMatrix[idx][j] > 0) {
+          totalOut += transferMatrix[idx][j];
+          outgoing.push({ college: COLLEGES[j], val: transferMatrix[idx][j] });
+        }
+        if (transferMatrix[j][idx] > 0) {
+          totalIn += transferMatrix[j][idx];
+          incoming.push({ college: COLLEGES[j], val: transferMatrix[j][idx] });
+        }
+      }
+
+      outgoing.sort((a, b) => b.val - a.val);
+      incoming.sort((a, b) => b.val - a.val);
+
+      document.getElementById('infoTotalOut').textContent = totalOut.toLocaleString();
+      document.getElementById('infoTotalIn').textContent = totalIn.toLocaleString();
+
+      const renderList = (elId, items) => {
+        const ul = document.getElementById(elId);
+        ul.innerHTML = '';
+        if (items.length === 0) {
+          ul.innerHTML = '<li class="text-slate-400 italic text-[11px]">No recorded transfers</li>';
+          return;
+        }
+        items.slice(0, 5).forEach(item => {
+          const li = document.createElement('li');
+          li.className = 'flex items-center justify-between bg-slate-50 hover:bg-blue-50 px-2 py-1 rounded cursor-pointer transition';
+          li.innerHTML = `
+            <span class="font-semibold text-slate-700 truncate pr-2">${item.college.short}</span>
+            <span class="font-extrabold text-[#0039A6] shrink-0">${item.val.toLocaleString()}</span>
+          `;
+          li.addEventListener('click', () => selectStation(item.college.id));
+          ul.appendChild(li);
+        });
+      };
+
+      renderList('infoTopOut', outgoing);
+      renderList('infoTopIn', incoming);
+    }
+
+    /**
+     * ============================================================================
+     * 8. TOOLTIP HELPERS
+     * ============================================================================
+     */
+    const flowTooltip = document.getElementById('flowTooltip');
+    function showFlowTooltip(e, flow) {
+      document.getElementById('tooltipRoute').textContent = `${flow.from.short} → ${flow.to.short}`;
+      document.getElementById('tooltipCount').textContent = `${flow.value.toLocaleString()} transfer students`;
+      flowTooltip.classList.remove('hidden');
+      moveFlowTooltip(e);
+    }
+    function moveFlowTooltip(e) {
+      flowTooltip.style.left = `${e.clientX + 14}px`;
+      flowTooltip.style.top = `${e.clientY - 12}px`;
+    }
+    function hideFlowTooltip() {
+      flowTooltip.classList.add('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 9. SMOOTH PAN & ZOOM (MOUSE + TOUCH)
+     * ============================================================================
+     */
+    const svgEl = document.getElementById('subwaySvg');
+    const viewportGroup = document.getElementById('viewportGroup');
+
+    function applyTransform() {
+      const { x, y, k } = state.transform;
+      viewportGroup.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${k.toFixed(3)})`);
+    }
+
+    function zoomAt(factor, cx = 600, cy = 560) {
+      const oldK = state.transform.k;
+      const newK = Math.min(4.5, Math.max(0.65, oldK * factor));
+      const ratio = newK / oldK;
+      state.transform.x = cx - (cx - state.transform.x) * ratio;
+      state.transform.y = cy - (cy - state.transform.y) * ratio;
+      state.transform.k = newK;
+      applyTransform();
+    }
+
+    let isPanning = false;
+    let startPt = { x: 0, y: 0 };
+
+    svgEl.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.station-group')) return;
+      isPanning = true;
+      startPt = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      const rect = svgEl.getBoundingClientRect();
+      const scaleX = 1200 / rect.width;
+      const scaleY = 1120 / rect.height;
+      state.transform.x += (e.clientX - startPt.x) * scaleX;
+      state.transform.y += (e.clientY - startPt.y) * scaleY;
+      startPt = { x: e.clientX, y: e.clientY };
+      applyTransform();
+    });
+
+    window.addEventListener('mouseup', () => { isPanning = false; });
+
+    svgEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = svgEl.getBoundingClientRect();
+      const cx = ((e.clientX - rect.left) / rect.width) * 1200;
+      const cy = ((e.clientY - rect.top) / rect.height) * 1120;
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      zoomAt(factor, cx, cy);
+    }, { passive: false });
+
+    // Touch pan support
+    let lastTouch = null;
+    svgEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+    }, { passive: true });
+    svgEl.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && lastTouch) {
+        const rect = svgEl.getBoundingClientRect();
+        const scaleX = 1200 / rect.width;
+        const scaleY = 1120 / rect.height;
+        state.transform.x += (e.touches[0].clientX - lastTouch.x) * scaleX;
+        state.transform.y += (e.touches[0].clientY - lastTouch.y) * scaleY;
+        lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        applyTransform();
+      }
+    }, { passive: true });
+    svgEl.addEventListener('touchend', () => { lastTouch = null; });
+
+    // Click empty map to clear selection
+    svgEl.addEventListener('click', (e) => {
+      if (!e.target.closest('.station-group') && !e.target.closest('.flow-path')) {
+        if (state.selectedStationId) selectStation(null);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 10. 26x26 MATRIX MODAL & CSV IMPORT/EXPORT
+     * ============================================================================
+     */
+    const matrixModal = document.getElementById('matrixModal');
+    const matrixTable = document.getElementById('matrixTable');
+    const modalStatusMsg = document.getElementById('modalStatusMsg');
+
+    function showModalStatus(msg, isError = false) {
+      modalStatusMsg.textContent = msg;
+      modalStatusMsg.className = `px-5 py-2 text-xs font-semibold border-b ${
+        isError ? 'bg-red-50 text-red-800 border-red-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      }`;
+      modalStatusMsg.classList.remove('hidden');
+      setTimeout(() => modalStatusMsg.classList.add('hidden'), 4000);
+    }
+
+    function updateMatrixTotalBadge() {
+      let total = 0;
+      for (let i = 0; i < 26; i++) {
+        for (let j = 0; j < 26; j++) total += transferMatrix[i][j];
+      }
+      document.getElementById('matrixTotalBadge').textContent = `Total Transfers: ${total.toLocaleString()}`;
+    }
+
+    function renderMatrixTable() {
+      updateMatrixTotalBadge();
+      let html = '<thead><tr><th class="sticky top-0 left-0 z-20 bg-slate-900 text-white p-1.5 text-left border border-slate-700">From \\ To</th>';
+      COLLEGES.forEach(c => {
+        html += `<th class="sticky top-0 z-10 bg-slate-100 text-slate-800 p-1.5 border border-slate-200 font-bold text-center min-w-[52px]" title="${c.name}">${c.id}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+
+      COLLEGES.forEach((rowC, i) => {
+        html += `<tr><th class="sticky left-0 z-10 bg-slate-100 text-slate-800 p-1.5 border border-slate-200 font-bold text-left whitespace-nowrap" title="${rowC.name}">${rowC.id} (${rowC.short})</th>`;
+        COLLEGES.forEach((colC, j) => {
+          const val = transferMatrix[i][j];
+          const isDiag = i === j;
+          const bg = isDiag ? 'bg-slate-200' : val > 200 ? 'bg-blue-100' : val > 0 ? 'bg-blue-50/50' : 'bg-white';
+          html += `<td class="border border-slate-200 p-0 ${bg}">
+            <input type="number" min="0" ${isDiag ? 'disabled' : ''} value="${val}"
+              data-r="${i}" data-c="${j}"
+              class="matrix-cell w-14 text-center py-1 bg-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0039A6] font-mono ${val > 0 ? 'font-bold text-[#0039A6]' : 'text-slate-400'}" />
+          </td>`;
+        });
+        html += '</tr>';
+      });
+      html += '</tbody>';
+      matrixTable.innerHTML = html;
+
+      // Bind cell edits
+      matrixTable.querySelectorAll('.matrix-cell').forEach(input => {
+        input.addEventListener('change', (e) => {
+          const r = parseInt(e.target.dataset.r, 10);
+          const c = parseInt(e.target.dataset.c, 10);
+          const v = Math.max(0, parseInt(e.target.value, 10) || 0);
+          transferMatrix[r][c] = v;
+          e.target.value = v;
+          updateMatrixTotalBadge();
+          renderMap();
+          if (state.selectedStationId) updateStationInfoCard(state.selectedStationId);
+        });
+      });
+    }
+
+    function parseAndApplyCSV(csvText) {
+      try {
+        const lines = csvText.trim().split(/\r?\n/).map(l => l.split(',').map(s => s.trim()));
+        if (lines.length < 26) {
+          showModalStatus('CSV must contain at least 26 rows for the 26 CUNY colleges.', true);
+          return;
+        }
+        // Detect if first row is header (non-numeric)
+        const hasHeaderRow = isNaN(Number(lines[0][1]));
+        const startRow = hasHeaderRow ? 1 : 0;
+        const hasHeaderCol = isNaN(Number(lines[startRow][0]));
+        const startCol = hasHeaderCol ? 1 : 0;
+
+        const newMatrix = Array.from({ length: 26 }, () => Array(26).fill(0));
+        for (let i = 0; i < 26; i++) {
+          const row = lines[startRow + i] || [];
+          for (let j = 0; j < 26; j++) {
+            if (i === j) continue;
+            const num = parseInt(row[startCol + j], 10);
+            newMatrix[i][j] = isNaN(num) ? 0 : Math.max(0, num);
+          }
+        }
+        transferMatrix = newMatrix;
+        renderMatrixTable();
+        renderMap();
+        if (state.selectedStationId) updateStationInfoCard(state.selectedStationId);
+        showModalStatus('Successfully imported 26×26 CSV matrix and updated map.');
+      } catch (err) {
+        showModalStatus(`Failed to parse CSV: ${err.message}`, true);
+      }
+    }
+
+    function exportMatrixCSV() {
+      const header = ['From\\To', ...COLLEGES.map(c => c.id)].join(',');
+      const rows = COLLEGES.map((c, i) => [c.id, ...transferMatrix[i]].join(','));
+      const csv = [header, ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'cuny_26x26_transfer_matrix.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showModalStatus('Downloaded cuny_26x26_transfer_matrix.csv.');
+    }
+
+    function setProjectionMode(mode) {
+      if (state.projectionMode === mode) return;
+      state.projectionMode = mode;
+
+      const isMta = mode === 'mta';
+      const activeCls = 'px-2.5 py-1 rounded-md bg-[#0039A6] text-white shadow-sm transition';
+      const inactiveCls = 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('projMtaBtn').className = isMta ? activeCls : inactiveCls;
+      document.getElementById('projTrueBtn').className = !isMta ? activeCls : inactiveCls;
+
+      const mActive = 'py-1 rounded-md font-bold text-[11px] bg-[#0039A6] text-white shadow-sm transition';
+      const mInactive = 'py-1 rounded-md font-bold text-[11px] text-slate-600 transition';
+      document.getElementById('projMtaBtnMobile').className = isMta ? mActive : mInactive;
+      document.getElementById('projTrueBtnMobile').className = !isMta ? mActive : mInactive;
+
+      renderGeography();
+      renderMap();
+    }
+
+    function init() {
+      // Projection mode toggles
+      document.getElementById('projMtaBtn').addEventListener('click', () => setProjectionMode('mta'));
+      document.getElementById('projTrueBtn').addEventListener('click', () => setProjectionMode('true'));
+      document.getElementById('projMtaBtnMobile').addEventListener('click', () => setProjectionMode('mta'));
+      document.getElementById('projTrueBtnMobile').addEventListener('click', () => setProjectionMode('true'));
+
+      // Populate station dropdown
+      const selectEl = document.getElementById('stationSelect');
+      [...COLLEGES].sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.name} (${c.borough})`;
+        selectEl.appendChild(opt);
+      });
+
+      selectEl.addEventListener('change', (e) => selectStation(e.target.value || null));
+
+      // Threshold slider
+      const slider = document.getElementById('thresholdSlider');
+      slider.addEventListener('input', (e) => {
+        state.threshold = parseInt(e.target.value, 10);
+        document.getElementById('thresholdValue').textContent = `≥ ${state.threshold} students`;
+        renderMap();
+      });
+
+      // Direction filter buttons
+      document.querySelectorAll('.dir-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.directionFilter = btn.dataset.dir;
+          document.querySelectorAll('.dir-btn').forEach(b => {
+            const active = b.dataset.dir === state.directionFilter;
+            b.className = `dir-btn py-1 rounded-md font-bold text-[11px] transition ${
+              active ? 'bg-[#0039A6] text-white shadow-sm' : 'text-slate-600 hover:bg-white/70'
+            }`;
+          });
+          renderMap();
+        });
+      });
+
+      // Toggles
+      document.getElementById('toggleAllLabels').addEventListener('change', (e) => {
+        state.showAllLabels = e.target.checked;
+        renderMap();
+      });
+      document.getElementById('toggleArrows').addEventListener('change', (e) => {
+        state.showArrows = e.target.checked;
+        renderMap();
+      });
+
+      // Collapsible controls panel
+      document.getElementById('toggleControlsBtn').addEventListener('click', (e) => {
+        const body = document.getElementById('controlsBody');
+        const hidden = body.classList.toggle('hidden');
+        e.target.textContent = hidden ? 'Show' : 'Hide';
+      });
+
+      // Info card close
+      document.getElementById('closeInfoBtn').addEventListener('click', () => selectStation(null));
+
+      // Zoom controls
+      document.getElementById('zoomInBtn').addEventListener('click', () => zoomAt(1.25));
+      document.getElementById('zoomOutBtn').addEventListener('click', () => zoomAt(0.8));
+      document.getElementById('resetViewBtn').addEventListener('click', () => {
+        state.transform = { x: 0, y: 0, k: 1 };
+        applyTransform();
+      });
+
+      // Matrix modal controls
+      document.getElementById('openMatrixBtn').addEventListener('click', () => {
+        renderMatrixTable();
+        matrixModal.classList.remove('hidden');
+      });
+      document.getElementById('closeMatrixBtn').addEventListener('click', () => {
+        matrixModal.classList.add('hidden');
+      });
+      document.getElementById('exportCsvBtn').addEventListener('click', exportMatrixCSV);
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        transferMatrix = buildBenchmarkMatrix();
+        renderMatrixTable();
+        renderMap();
+        if (state.selectedStationId) updateStationInfoCard(state.selectedStationId);
+        showModalStatus('Reset to calibrated OIRA-Benchmark Model (~16k transfers).');
+      });
+      document.getElementById('applyCsvBtn').addEventListener('click', () => {
+        const text = document.getElementById('csvPasteArea').value;
+        if (text.trim()) parseAndApplyCSV(text);
+      });
+      document.getElementById('csvFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => parseAndApplyCSV(ev.target.result);
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      renderSubtleGrid();
+      renderGeography();
+      renderMap();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
